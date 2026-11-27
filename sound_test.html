@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥냥 익스프레스 · 사운드 미리듣기</title>
+<style>body{font:15px system-ui,sans-serif;background:#FFF6EE;color:#6A4A55;max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:20px}h2{font-size:16px;margin:22px 0 8px}.g{display:flex;flex-wrap:wrap;gap:8px}
+button{font:700 14px system-ui;border:2px solid #6A4A55;border-radius:14px;background:#fff;padding:8px 12px;cursor:pointer}button:hover{background:#FFE3EC}
+p{opacity:.75}</style></head><body>
+<h1>🐾 사운드 미리듣기 (모두 코드로 합성)</h1>
+<p>마음에 안 드는 소리는 같은 파일명(web/audio/이름.ogg)으로 덮어쓰면 게임에 바로 반영됩니다.</p>
+<div id="root"></div>
+<script>
+var groups={
+ '아기고양이 목소리':['meow_1','meow_2','meow_3','meow_4','meow_5','meow_6','meow_7','meow_8','meow_happy','meow_happy2','meow_chirp','meow_q','meow_sad','meow_yawn','purr'],
+ '게임 효과음':['tap','board','bench','blocked','whistle','chug','arrive','levelstart','combo_1','combo_2','combo_3','combo_4','combo_5','reveal','coin','click','build','booster','swoosh','lift','undo','seat','express','star','pop','heart','shake','hint'],
+ '보상 · 연출 (v1.2 신규)':['star_1','star_2','star_3','fever','streak','chest','mission'],
+ '징글':['jingle_win','jingle_lose','jingle_chapter'],
+ '배경음악 (루프)':['bgm_home','bgm_play','bgm_hard','bgm_night']};
+var cur=null, root=document.getElementById('root');
+for(var g in groups){var h=document.createElement('h2');h.textContent=g;root.appendChild(h);var d=document.createElement('div');d.className='g';root.appendChild(d);
+ groups[g].forEach(function(n){var b=document.createElement('button');b.textContent=n;b.onclick=function(){if(cur){cur.pause();}cur=new Audio('audio/'+n+'.ogg');cur.play();};d.appendChild(b);});}
+</script></body></html>
