@@ -31,10 +31,10 @@
     var mirror = rnd() < 0.5;
     var map = function (k) { var r = (k / cols) | 0, c = k % cols; return r * cols + (mirror ? cols - 1 - c : c); };
     var o = { n: lv.n, cols: cols, rows: rows, bench: lv.bench, type: MX.levelType(seed), peak: lv.peak, par: lv.par,
-      walls: new Uint8Array(N), cats: new Int8Array(N).fill(-1), sleep: new Uint8Array(N), mystery: new Uint8Array(N) };
+      walls: new Uint8Array(N), cats: new Int8Array(N).fill(-1), sleep: new Uint8Array(N), mystery: new Uint8Array(N), ice: new Uint8Array(N) };
     for (var k = 0; k < N; k++) {
       var m = map(k);
-      o.walls[m] = lv.walls[k]; o.sleep[m] = lv.sleep[k]; o.mystery[m] = lv.mystery[k];
+      o.walls[m] = lv.walls[k]; o.sleep[m] = lv.sleep[k]; o.mystery[m] = lv.mystery[k]; o.ice[m] = lv.ice ? lv.ice[k] : 0;
       o.cats[m] = lv.cats[k] >= 0 ? perm[lv.cats[k]] : -1;
     }
     o.bus = lv.bus.map(function (c) { return perm[c]; });
@@ -187,7 +187,6 @@
     })(i);
   };
   G.spend = function (n) { if (Save.d.fish < n) return false; Save.d.fish -= n; G.fishShown = Save.d.fish; Save.save(); return true; };
-  /** grant {f: fish, b: booster} with feedback */
   G.grant = function (r, x, y) {
     if (r.f) G.addFish(r.f, x, y, G.cx - 300, G.safeTop + 56);
     if (r.b) { Save.d.boosters[r.b]++; Save.save(); G.toast('+1 ' + T({ seat: 'boosterSeat', undo: 'boosterUndo', lift: 'boosterLift' }[r.b])); }
@@ -304,7 +303,8 @@
       c.restore();
       U.text(c, 'v' + Native.version(), VW - 20, VH - 24, 18, U.rgba(Art.OUT, 0.5), { align: 'right' });
     };
-    s.onUp = function () {
+    s.onUp = function (x, y) {
+      Art.jellyFx(G.fx, x, y, 110); Sound.jelly();
       if (s.going) return; s.going = true;
       Sound.meow('meow_happy2', 0.7); Sound.play('whistle', { delay: 0.15 });
       s.hop = 30; G.tw.add(s, { hop: 0 }, 0.5, { ease: U.ease.outBounce });
@@ -368,11 +368,16 @@
   G.decorCost = decorCost;
   function decorOf(ch) { var d = Save.d.decor[ch]; if (!d) d = Save.d.decor[ch] = [0, 0, 0, 0, 0]; return d; }
   G.decorOf = decorOf;
-  // star-chest thresholds per chapter (max 60 stars)
   G.CHESTS = [{ need: 20, r: { f: 80 } }, { need: 40, r: { f: 120, b: 'seat' } }, { need: 60, r: { f: 200, b: 'lift' } }];
   function chestsOf(ch) { var c = Save.d.chests[ch]; if (!c) c = Save.d.chests[ch] = [0, 0, 0]; return c; }
   G.chestsOf = chestsOf;
   G.chestReady = function (ch) { var st = Save.chapterStars(ch), c = chestsOf(ch), n = 0; G.CHESTS.forEach(function (k, i) { if (st >= k.need && !c[i]) n++; }); return n; };
+
+  // ---------------------------------------------------------------- cat tower (fish sink + collection)
+  G.TOWER_MAX = 12;
+  G.towerCost = function (k) { return 80 + k * 35; };
+  G.TOWER_GIFTS = { 3: { b: 'seat' }, 6: { b: 'undo' }, 9: { b: 'lift' }, 12: { f: 300 } };
+  G.towerReady = function () { return Save.d.tower < G.TOWER_MAX && Save.d.fish >= G.towerCost(Save.d.tower); };
 
   function HomeScene() {
     var s = { amb: [], viewCh: G.chapterOf(Save.d.level), mochi: { hop: 0 }, slotPop: [0, 0, 0, 0, 0] };
@@ -500,9 +505,11 @@
       UI.btn('chest', right - 84, gy, 84, 80, '#FFC98A', null, function () { G.chestPopup(ch); }, { icon: 'chest', depth: 6, iconSize: 54, badge: cr || 0, pop: cr ? Math.max(0, Math.sin(G.t * 5)) * 0.06 : 0 });
       U.rr(c, right - 92, gy + 92, 100, 36, 18); c.fillStyle = 'rgba(255,255,255,0.92)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = Art.OUT; c.stroke();
       Art.bigStar(c, right - 72, gy + 110, 12, 1); U.text(c, Save.chapterStars(ch) + '/60', right - 30, gy + 111, 18, Art.OUT, { maxW: 60 });
+      var tr = G.towerReady();
+      UI.btn('tower', right - 84, gy + 142, 84, 80, '#FFB3C8', null, function () { G.towerPopup(); }, { icon: 'tower', depth: 6, iconSize: 60, badge: tr ? '!' : 0, pop: tr ? Math.max(0, Math.sin(G.t * 5)) * 0.05 : 0 });
       if (Save.d.streak >= 2) {
-        U.rr(c, right - 92, gy + 140, 100, 40, 20); c.fillStyle = '#FFF1C9'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = Art.OUT; c.stroke();
-        Art.icon(c, 'fire', right - 70, gy + 158, 30); U.text(c, '×' + Save.d.streak, right - 28, gy + 161, 22, '#E8603F');
+        U.rr(c, right - 92, gy + 234, 100, 40, 20); c.fillStyle = '#FFF1C9'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = Art.OUT; c.stroke();
+        Art.icon(c, 'fire', right - 70, gy + 252, 30); U.text(c, '×' + Save.d.streak, right - 28, gy + 255, 22, '#E8603F');
       }
       var cardY = s.playY - 150, ti = G.themeOf(ch);
       var done = U.clamp(Save.d.level - (ch * 20 + 1), 0, 20), dn = decorOf(ch).filter(function (v) { return v; }).length;
@@ -527,6 +534,7 @@
     }
     s.onUp = function (x, y) {
       var m = s.mochiPos;
+      Art.jellyFx(G.fx, x, y, 90); Sound.jelly(undefined, 0.6);
       if (U.dist(x, y, m.x, m.y) < 85) {
         s.mochi.hop = 22; G.tw.add(s.mochi, { hop: 0 }, 0.7, { ease: U.ease.outBounce });
         var r = Math.random();
@@ -543,7 +551,53 @@
   G.HomeScene = HomeScene;
   G.TitleScene = TitleScene;
 
-  // ---------------------------------------------------------------- star chest
+  // ---------------------------------------------------------------- cat tower popup
+  G.towerPopup = function () {
+    var p = { pop: 0 };
+    p.draw = function (c) {
+      var f = G.frame(p, 640, Math.min(G.VH - 120, 1000), T('tower'), '#FF9EC0');
+      var fl = Save.d.tower, max = G.TOWER_MAX;
+      U.font(c, 22, 700); c.fillStyle = U.rgba(Art.OUT, 0.8); c.textAlign = 'center';
+      U.wrap(c, T('towerDesc'), f.w - 80).forEach(function (l, i) { c.fillText(l, G.cx, f.y + 66 + i * 30); });
+      var fishAt = G.fishPill(f.x + 40, f.y + 120);
+      U.text(c, T('residents', { n: fl }), f.x + f.w - 130, f.y + 152, 24, Art.OUT, { maxW: 200 });
+      var btnY = f.y + f.h - 130, baseY = btnY - 44, fh = Math.min(64, (baseY - (f.y + 260)) / max);
+      c.save(); U.rr(c, f.x + 24, f.y + 200, f.w - 48, baseY - f.y - 176, 24); c.fillStyle = '#FFEFF4'; c.fill(); c.clip();
+      for (var i = 0; i < 18; i++) Art.symbol(c, 'paw', f.x + 40 + (i * 113) % (f.w - 80), f.y + 220 + (i * 71) % (baseY - f.y - 220), 10, 'rgba(255,150,180,0.15)');
+      Art.tower(c, G.cx, baseY + 14, fl, max, fh, G.t, { ghost: true, pop: p.pop });
+      c.restore();
+      // gift markers
+      [3, 6, 9, 12].forEach(function (k) {
+        var gy = baseY + 14 - 18 - k * fh + fh * 0.5, got = fl >= k;
+        c.save(); c.globalAlpha = got ? 0.45 : 1; Art.icon(c, 'gift', f.x + 64, gy, 40); c.restore();
+        U.text(c, T('floor', { n: k }), f.x + 108, gy + 2, 18, Art.OUT, { align: 'left' });
+        if (got) Art.icon(c, 'check', f.x + 64, gy, 30);
+      });
+      if (fl >= max) U.text(c, T('towerDone'), G.cx, btnY + 44, 36, '#E8513B');
+      else {
+        var cost = G.towerCost(fl), can = Save.d.fish >= cost;
+        UI.btn('tbuild', G.cx - 210, btnY, 420, 92, can ? '#FF9EC0' : '#CFC4CC', T('buildFloor', { n: fl + 1 }) + '  ·  ' + cost, function () {
+          if (!G.spend(cost)) { Sound.play('blocked'); G.toast(T('notEnough')); return; }
+          Save.d.tower = fl + 1; Save.save();
+          p.pop = 1; G.tw.add(p, { pop: 0 }, 0.6, { ease: U.ease.outElastic });
+          var ny = baseY + 14 - 18 - (fl + 1) * fh + fh * 0.5;
+          Sound.play('build'); Sound.meow('meow_happy', 0.65, 0); Native.vibrate(30); G.shake(5);
+          Art.burst(G.fx, G.cx, ny, 26, 'star', ['#FFD24A', '#FF9EC0', '#FFFFFF'], { min: 100, max: 360, size: 9, life: 0.9, drag: 1.6 });
+          Art.burst(G.fx, G.cx, ny, 8, 'heart', ['#FF8FB1', '#FFB3CC'], { min: 60, max: 180, g: -120, size: 9, life: 1 });
+          Art.jellyFx(G.fx, G.cx, ny, 120);
+          var gift = G.TOWER_GIFTS[fl + 1];
+          if (gift) G.tw.wait(0.5, function () { Sound.play('chest'); G.grant(gift, G.cx, ny); });
+          if (fl + 1 >= max) G.tw.wait(0.8, function () { Sound.play('jingle_chapter'); Art.burst(G.fx, G.cx, G.VH * 0.35, 60, 'confetti', ['#FF9EC0', '#FFD24A', '#8EC9F5', '#7FD6B8'], { min: 200, max: 700, size: 12, life: 1.6, up: 300, drag: 1.2 }); });
+        }, { icon: 'hammer', size: 30, shine: can ? (G.t * 0.5) % 2.2 : 0 });
+        U.text(c, T('towerGift'), G.cx, btnY - 14, 20, U.rgba(Art.OUT, 0.7));
+      }
+      G.closeX('twx', f.x + f.w - 20, f.y + 20, function () { G.closePopup(p); });
+      f.end();
+    };
+    p.onDown = function (x, y) { Art.jellyFx(G.fx, x, y, 80); Sound.jelly(undefined, 0.5); };
+    G.pushPopup(p);
+  };
+
   G.chestPopup = function (ch) {
     var p = {}, opened = {};
     p.draw = function (c) {
@@ -579,7 +633,6 @@
     G.pushPopup(p);
   };
 
-  // ---------------------------------------------------------------- daily missions
   G.missionsPopup = function () {
     var p = {};
     p.draw = function (c) {

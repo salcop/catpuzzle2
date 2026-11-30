@@ -1,5 +1,6 @@
-/* Procedural vector art v3 – every visual in the game is drawn here (no bitmap assets).
- * Style: "baby schema" chibi – big head, low wide-set sparkly eyes, tiny body, soft outlines, pastel shading. */
+/* Procedural vector art v4 – every visual in the game is drawn here (no bitmap assets).
+ * Style: "baby schema" chibi – big head, low wide-set sparkly eyes, tiny body, soft outlines, pastel shading.
+ * v4: jelly paw-pad tap stamp, ice cats, cat tower. */
 (function () {
   'use strict';
   var A = {};
@@ -60,11 +61,62 @@
       case 'paw':
         ctx.ellipse(0, 0.25 * u, 0.48 * u, 0.4 * u, 0, 0, 7); ctx.fill();
         [[-0.55, -0.3], [-0.2, -0.62], [0.2, -0.62], [0.55, -0.3]].forEach(function (p) { ctx.beginPath(); ctx.ellipse(p[0] * u, p[1] * u, 0.17 * u, 0.21 * u, 0, 0, 7); ctx.fill(); }); break;
+      case 'snow':
+        ctx.lineWidth = 0.16 * u;
+        for (i = 0; i < 3; i++) { ctx.save(); ctx.rotate(i * Math.PI / 3); ctx.beginPath(); ctx.moveTo(0, -u); ctx.lineTo(0, u); ctx.moveTo(-0.3 * u, -0.7 * u); ctx.lineTo(0, -0.5 * u); ctx.lineTo(0.3 * u, -0.7 * u); ctx.moveTo(-0.3 * u, 0.7 * u); ctx.lineTo(0, 0.5 * u); ctx.lineTo(0.3 * u, 0.7 * u); ctx.stroke(); ctx.restore(); } break;
     }
     ctx.restore();
   };
 
-  /** glossy rating star. filled 0..1 (empty socket when 0) */
+  /** squishy jelly paw-pad stamp. a = animation progress 0..1 */
+  A.jelly = function (ctx, x, y, s, a, col, rot) {
+    col = col || '#FFA9C4';
+    var k = a < 0.2 ? U.ease.outBack(a / 0.2) * 1.15 : 1.15 - 0.15 * Math.min(1, (a - 0.2) / 0.2);
+    var wob = Math.sin(a * 28) * 0.16 * Math.max(0, 1 - a * 1.4);
+    var alpha = a > 0.55 ? Math.max(0, 1 - (a - 0.55) / 0.45) : 1;
+    if (alpha <= 0) return;
+    var dark = U.shade(col, -0.22);
+    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.globalAlpha *= alpha;
+    var sc = s / 100 * k; ctx.scale(sc * (1 + wob), sc * (1 - wob));
+    // soft glow
+    var gl = ctx.createRadialGradient(0, 0, 10, 0, 0, 70); gl.addColorStop(0, U.rgba(col, 0.35)); gl.addColorStop(1, U.rgba(col, 0)); ctx.fillStyle = gl; ell(ctx, 0, 0, 70, 70); ctx.fill();
+    function bean(bx, by, rx, ry, kk) {
+      if (kk <= 0) return;
+      ctx.save(); ctx.translate(bx, by); ctx.scale(kk, kk);
+      ell(ctx, 0, 2, rx, ry); ctx.fillStyle = dark; ctx.fill();
+      var g = ctx.createRadialGradient(-rx * 0.3, -ry * 0.4, 1, 0, 0, Math.max(rx, ry) * 1.1); g.addColorStop(0, U.shade(col, 0.45)); g.addColorStop(1, col);
+      ell(ctx, 0, 0, rx, ry); ctx.fillStyle = g; ctx.fill();
+      ell(ctx, -rx * 0.32, -ry * 0.38, rx * 0.32, ry * 0.22, -0.4); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+      ctx.restore();
+    }
+    // main pad (rounded heart-ish trefoil)
+    ctx.beginPath(); ctx.moveTo(0, 2); ctx.bezierCurveTo(-30, -8, -42, 22, -28, 34); ctx.bezierCurveTo(-14, 46, 14, 46, 28, 34); ctx.bezierCurveTo(42, 22, 30, -8, 0, 2); ctx.closePath();
+    ctx.save(); ctx.translate(0, 3); ctx.fillStyle = dark; ctx.fill(); ctx.restore();
+    var gm = ctx.createRadialGradient(-10, 10, 2, 0, 22, 44); gm.addColorStop(0, U.shade(col, 0.5)); gm.addColorStop(1, col);
+    ctx.fillStyle = gm; ctx.fill();
+    ell(ctx, -12, 14, 10, 6, -0.3); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+    var beans = [[-34, -16, 11, 13], [-13, -34, 11, 14], [13, -34, 11, 14], [34, -16, 11, 13]];
+    beans.forEach(function (b, i) { var t = (a - 0.03 - i * 0.035) / 0.16; bean(b[0], b[1], b[2], b[3], t <= 0 ? 0 : t >= 1 ? 1 : U.ease.outBack(t)); });
+    ctx.restore();
+  };
+
+  /** translucent ice block over a frozen cat */
+  A.ice = function (ctx, x, y, s, t) {
+    var u = s / 100;
+    ctx.save(); ctx.translate(x, y);
+    U.rr(ctx, -44 * u, -44 * u, 88 * u, 88 * u, 18 * u);
+    var g = ctx.createLinearGradient(-44 * u, -44 * u, 44 * u, 44 * u); g.addColorStop(0, 'rgba(225,245,255,0.72)'); g.addColorStop(1, 'rgba(160,210,245,0.55)');
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.stroke();
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(110,170,220,0.7)'; U.rr(ctx, -40 * u, -40 * u, 80 * u, 80 * u, 15 * u); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.moveTo(-34 * u, -10 * u); ctx.lineTo(-10 * u, -34 * u); ctx.lineTo(-2 * u, -34 * u); ctx.lineTo(-34 * u, -2 * u); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(10 * u, 34 * u); ctx.lineTo(34 * u, 10 * u); ctx.lineTo(34 * u, 16 * u); ctx.lineTo(16 * u, 34 * u); ctx.fill();
+    A.symbol(ctx, 'snow', 28 * u, -28 * u, 9 * u, '#FFFFFF');
+    var tw = 0.5 + 0.5 * Math.sin((t || 0) * 3 + x * 0.1);
+    A.symbol(ctx, 'sparkle', -26 * u, 24 * u, (3 + tw * 3) * u, 'rgba(255,255,255,' + (0.5 + tw * 0.5) + ')');
+    ctx.restore();
+  };
+
   A.bigStar = function (ctx, x, y, s, filled, face) {
     ctx.save(); ctx.translate(x, y);
     function path(k) { ctx.beginPath(); for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? 0.46 : 1) * s * k; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); }
@@ -192,8 +244,8 @@
     [[-1, -2], [-1, 3], [1, -2], [1, 3]].forEach(function (w) { ctx.beginPath(); ctx.moveTo(w[0] * 31 * u, ny + w[1] * u); ctx.lineTo(w[0] * 41 * u, ny + w[1] * 1.6 * u - 1 * u); ctx.stroke(); });
     if (o.tag && pal.sym && !o.headOnly) {
       ctx.strokeStyle = pal.bow || '#FF8FB1'; ctx.lineWidth = 4 * u; ctx.beginPath(); ctx.arc(0, hy - 6 * u, 30 * u, 0.32 * Math.PI, 0.68 * Math.PI); ctx.stroke();
-      ell(ctx, 0, 17 * u, 7 * u, 7 * u); fs(ctx, radial(ctx, 0, 17 * u, 7 * u, '#FFF3B0', '#FFC93A'), 2 * u);
-      A.symbol(ctx, pal.sym, 0, 17.3 * u, 4.4 * u, '#8A5A2E');
+      ell(ctx, 0, 17 * u, 7.5 * u, 7.5 * u); fs(ctx, radial(ctx, 0, 17 * u, 7.5 * u, '#FFF3B0', '#FFC93A'), 2 * u);
+      A.symbol(ctx, pal.sym, 0, 17.3 * u, 4.8 * u, '#8A5A2E');
     }
     if (o.acc) A.accessory(ctx, o.acc, u, hy);
     ctx.restore();
@@ -351,6 +403,58 @@
     ctx.restore();
   };
 
+  /** cat tower: floors stacked from baseY upwards. f = built floors, max = total, fh = floor height */
+  A.TOWER_COLS = ['#FFB3C8', '#BDE3F7', '#FFE08A', '#BFE8C8', '#D9C8F7', '#FFC9A3'];
+  A.tower = function (ctx, cx, baseY, f, max, fh, t, opt) {
+    opt = opt || {};
+    var lw = 3.2;
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // base
+    U.rr(ctx, cx - 110, baseY - 18, 220, 30, 14); fs(ctx, '#C9A07E', lw);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; U.rr(ctx, cx - 100, baseY - 14, 200, 8, 4); ctx.fill();
+    var topY = baseY - 18 - f * fh;
+    // sisal post
+    if (f > 0) {
+      U.rr(ctx, cx - 14, topY + 10, 28, baseY - 18 - topY - 10, 8); fs(ctx, '#E8D2A8', lw);
+      ctx.strokeStyle = 'rgba(160,120,80,0.45)'; ctx.lineWidth = 2;
+      for (var yy = topY + 18; yy < baseY - 22; yy += 8) { ctx.beginPath(); ctx.moveTo(cx - 12, yy); ctx.lineTo(cx + 12, yy + 3); ctx.stroke(); }
+    }
+    for (var k = 0; k < f; k++) {
+      var y = baseY - 18 - (k + 1) * fh, side = k % 2 ? 1 : -1, w = 150 + (k % 3) * 18, col = A.TOWER_COLS[k % A.TOWER_COLS.length];
+      var px = cx + side * 30;
+      var pop = opt.pop && k === f - 1 ? opt.pop : 0;
+      ctx.save(); ctx.translate(px, y + fh * 0.62); ctx.scale(1 + pop * 0.25, 1 + pop * 0.25);
+      U.rr(ctx, -w / 2, -10, w, 20, 10); fs(ctx, col, lw);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; U.rr(ctx, -w / 2 + 8, -7, w - 16, 6, 3); ctx.fill();
+      var deco = k % 3, cc = k % 8, blink = (t + k * 0.7) % 3.4 < 0.14;
+      if (deco === 0) {           // round cushion bed + sleeping cat
+        ell(ctx, side * 20, -16, 40, 13); fs(ctx, U.shade(col, -0.08), lw);
+        A.cat(ctx, side * 20, -30, Math.min(70, fh * 1.05), cc, { headOnly: true, eyes: 'sleep' });
+        U.text(ctx, 'z', side * 20 + 30, -58 - (t * 8 % 10), 14, '#9AA6F0');
+      } else if (deco === 1) {    // hammock
+        ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-w / 2 + 14, -10); ctx.lineTo(-w / 2 + 14, -34); ctx.moveTo(w / 2 - 14, -10); ctx.lineTo(w / 2 - 14, -34); ctx.stroke();
+        var sw = Math.sin(t * 2 + k) * 3;
+        ctx.beginPath(); ctx.moveTo(-w / 2 + 14, -34); ctx.quadraticCurveTo(sw, 4, w / 2 - 14, -34); ctx.quadraticCurveTo(sw, -6, -w / 2 + 14, -34); ctx.fillStyle = '#FFF1D6'; ctx.fill(); ctx.stroke();
+        A.cat(ctx, sw, -26, Math.min(64, fh), cc, { headOnly: true, eyes: blink ? 'blink' : 'happy' });
+      } else {                    // box house with round door, cat peeking
+        U.rr(ctx, side * 18 - 32, -56, 64, 48, 10); fs(ctx, U.shade(col, 0.2), lw);
+        ctx.beginPath(); ctx.moveTo(side * 18 - 38, -54); ctx.lineTo(side * 18, -76); ctx.lineTo(side * 18 + 38, -54); ctx.closePath(); fs(ctx, U.shade(col, -0.15), lw);
+        ell(ctx, side * 18, -26, 17, 17); ctx.fillStyle = '#5C4652'; ctx.fill();
+        ctx.save(); ell(ctx, side * 18, -26, 17, 17); ctx.clip(); A.cat(ctx, side * 18, -18, 46, cc, { headOnly: true, eyes: blink ? 'blink' : 'open' }); ctx.restore();
+        ell(ctx, side * 18, -26, 17, 17); ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (opt.ghost && f < max) {
+      var gy = baseY - 18 - (f + 1) * fh + fh * 0.62;
+      ctx.save(); ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 4); ctx.setLineDash([8, 7]); ctx.lineWidth = 3; ctx.strokeStyle = OUT;
+      U.rr(ctx, cx + (f % 2 ? 1 : -1) * 30 - 80, gy - 10, 160, 20, 10); ctx.stroke(); ctx.setLineDash([]);
+      U.text(ctx, '+', cx + (f % 2 ? 1 : -1) * 30, gy - 30, 34, OUT); ctx.restore();
+    }
+    if (f >= max) { A.symbol(ctx, 'star', cx, topY - 10 + Math.sin(t * 3) * 4, 22, '#FFD24A'); A.symbol(ctx, 'sparkle', cx + 28, topY - 22, 8, '#FFFFFF'); }
+    ctx.restore();
+  };
+
   A.THEMES = [
     { key: 'spring', sky: ['#FFD6E6', '#FFF3E6'], hill: ['#BDE8B4'], far: '#F8C9DB', ground: '#FBEBD2', tile: ['#FFF9F0', '#FDEEDB'], board: '#F4D3AC', leaf: '#86D19A', bloom: '#FF9EC0', bush: '#A6E0B0', berry: '#FF8FB4', fx: 'petal', roof: '#F59BBB', wall: '#FFF4E6', accent: '#FF8FB1' },
     { key: 'sea', sky: ['#AEE2FF', '#EEF9FF'], hill: ['#FFE8BA'], far: '#86CCF4', ground: '#FCEFCF', tile: ['#F7FCFF', '#E7F5FC'], board: '#BFE0F2', leaf: '#74CDAE', bloom: '#FFD24A', bush: '#97DDC8', berry: '#FF9E7A', fx: 'bubble', roof: '#66B2EA', wall: '#FFFFFF', accent: '#4D9BE0' },
@@ -383,7 +487,6 @@
         ell(ctx, cx, cy, 46, 18); ctx.fill(); ell(ctx, cx - 30, cy + 4, 28, 13); ctx.fill(); ell(ctx, cx + 28, cy + 2, 30, 14); ctx.fill(); ell(ctx, cx + 4, cy - 12, 26, 16); ctx.fill();
         if (c === 1) { ell(ctx, cx - 16, cy - 20, 8, 10, -0.3); ctx.fill(); ell(ctx, cx + 22, cy - 20, 8, 10, 0.3); ctx.fill(); }
       }
-      // two little birds gliding
       for (var bd = 0; bd < 2; bd++) {
         var bx = ((t * (30 + bd * 12) + bd * 300) % (W + 200)) - 100, by = band * (0.25 + bd * 0.08) + Math.sin(t * 2 + bd) * 6, fl = Math.sin(t * 10 + bd) * 4;
         ctx.strokeStyle = 'rgba(106,74,85,0.5)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(bx - 8, by - fl); ctx.quadraticCurveTo(bx - 4, by - 4, bx, by); ctx.quadraticCurveTo(bx + 4, by - 4, bx + 8, by - fl); ctx.stroke();
@@ -429,7 +532,7 @@
     ctx.fillStyle = g; ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; U.rr(ctx, x + r * 0.5, y + press + 5, w - r, h * 0.26, h * 0.13); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ell(ctx, x + r * 0.55, y + press + h * 0.22, 3, 3); ctx.fill();
-    if (o.shine) {   // moving glint for primary call-to-action
+    if (o.shine) {
       ctx.save(); U.rr(ctx, x, y + press, w, h, r); ctx.clip();
       var sxp = x - 80 + ((o.shine * 260) % (w + 260));
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(sxp, y + press); ctx.lineTo(sxp + 40, y + press); ctx.lineTo(sxp + 10, y + press + h); ctx.lineTo(sxp - 30, y + press + h); ctx.fill();
@@ -578,6 +681,13 @@
         ell(ctx, 0, -6 * u, 26 * u, 28 * u); fs(ctx, radial(ctx, 0, -6 * u, 26 * u, '#FFF8C4', '#FFD24A'), lw * 0.7);
         U.rr(ctx, -12 * u, 18 * u, 24 * u, 16 * u, 5 * u); fs(ctx, '#C9B6C3', lw * 0.6);
         A.symbol(ctx, 'paw', 0, -6 * u, 11 * u, '#E0A92A'); break;
+      case 'tower':
+        U.rr(ctx, -6 * u, -36 * u, 12 * u, 72 * u, 4 * u); fs(ctx, '#E8D2A8', lw * 0.6);
+        U.rr(ctx, -38 * u, 28 * u, 76 * u, 12 * u, 6 * u); fs(ctx, '#C9A07E', lw * 0.6);
+        U.rr(ctx, -34 * u, 2 * u, 46 * u, 10 * u, 5 * u); fs(ctx, '#FFB3C8', lw * 0.6);
+        U.rr(ctx, -10 * u, -24 * u, 44 * u, 10 * u, 5 * u); fs(ctx, '#BDE3F7', lw * 0.6);
+        A.cat(ctx, 14 * u, -34 * u, 30 * u, 0, { headOnly: true, eyes: 'happy' });
+        A.cat(ctx, -14 * u, -8 * u, 26 * u, 1, { headOnly: true, eyes: 'sleep' }); break;
     }
     ctx.restore();
   };
@@ -697,6 +807,7 @@
       var p = list[i];
       p.life -= dt;
       if (p.life <= 0) { list.splice(i, 1); continue; }
+      if (p.kind === 'jelly') { A.jelly(ctx, p.x, p.y, p.size, 1 - p.life / p.max, p.col, p.rot); continue; }
       p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += (p.vr || 0) * dt;
       if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt; }
       ctx.save(); ctx.globalAlpha = Math.min(1, p.life / (p.fade || 0.4)); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
@@ -705,6 +816,7 @@
       else if (p.kind === 'star') A.symbol(ctx, 'sparkle', 0, 0, s, p.col);
       else if (p.kind === 'heart') A.symbol(ctx, 'heart', 0, 0, s, p.col);
       else if (p.kind === 'paw') A.symbol(ctx, 'paw', 0, 0, s, p.col);
+      else if (p.kind === 'shard') { ctx.fillStyle = p.col; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.6, 0); ctx.lineTo(0, s * 0.8); ctx.lineTo(-s * 0.5, 0); ctx.closePath(); ctx.fill(); }
       else if (p.kind === 'ring') { ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(1, s * 0.15 * (p.life / p.max)); ell(ctx, 0, 0, s, s); ctx.stroke(); }
       else if (p.kind === 'text') { U.text(ctx, p.txt, 0, 0, s, p.col, { stroke: OUT, sw: s * 0.22 }); }
       else { ctx.fillStyle = p.col; ell(ctx, 0, 0, s, s); ctx.fill(); }
@@ -722,6 +834,7 @@
   };
   A.ring = function (list, x, y, col, size, life) { list.push({ x: x, y: y, vx: 0, vy: 0, g: 0, rot: 0, size: size || 20, col: col || '#FFFFFF', kind: 'ring', life: life || 0.5, max: life || 0.5, fade: life || 0.5, grow: 2.2 }); };
   A.floatText = function (list, x, y, txt, col, size) { list.push({ x: x, y: y, vx: 0, vy: -70, g: 0, rot: 0, size: size || 30, col: col || '#FFFFFF', kind: 'text', txt: txt, life: 1.0, max: 1.0, fade: 0.4 }); };
+  A.jellyFx = function (list, x, y, size, col) { list.push({ x: x, y: y, vx: 0, vy: 0, g: 0, rot: U.rand(-0.25, 0.25), size: size, col: col || '#FFA9C4', kind: 'jelly', life: 0.62, max: 0.62 }); };
 
   window.Art = A;
 })();

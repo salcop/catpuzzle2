@@ -1,6 +1,7 @@
 /* Meow Meow Express — core puzzle logic (pure, deterministic, shared by game + test tools)
  * Grid: row 0 is the top row adjacent to the platform. A cat can leave if there is a path of
  * empty cells (4-neighbour) from it to row 0 (cats already in row 0 can leave directly).
+ * v1.3: taller boards (up to 7x10), ice cats (melt when a neighbour leaves), 4-seat bench on late super levels.
  */
 (function (root) {
   'use strict';
@@ -21,6 +22,7 @@
 
   var CAP = 3;
   var NCOL_PALETTE = 8;
+  var ICE_FROM = 41;
 
   function levelType(n) {
     if (n >= 20 && n % 10 === 0) return 'super';
@@ -31,15 +33,15 @@
   function params(n) {
     var type = levelType(n);
     var p;
-    if (n === 1) p = { cols: 4, rows: 3, colors: 2, buses: 3, disp: 0, peak: 1, walls: 0, mystery: 0, sleepy: 0 };
-    else if (n === 2) p = { cols: 5, rows: 4, colors: 3, buses: 5, disp: 2, peak: 2, walls: 0, mystery: 0, sleepy: 0 };
-    else if (n === 3) p = { cols: 5, rows: 5, colors: 3, buses: 6, disp: 3, peak: 3, walls: 0.04, mystery: 0, sleepy: 0 };
+    if (n === 1) p = { cols: 4, rows: 3, colors: 2, buses: 3, disp: 0, peak: 1, walls: 0, mystery: 0, sleepy: 0, ice: 0 };
+    else if (n === 2) p = { cols: 5, rows: 4, colors: 3, buses: 5, disp: 2, peak: 2, walls: 0, mystery: 0, sleepy: 0, ice: 0 };
+    else if (n === 3) p = { cols: 5, rows: 5, colors: 3, buses: 6, disp: 3, peak: 3, walls: 0.04, mystery: 0, sleepy: 0, ice: 0 };
     else {
       var t = Math.min(1, (n - 4) / 116);
       var inCh = ((n - 1) % 20) / 19;
       var ramp = Math.min(1, t * 0.8 + inCh * 0.2);
       var cols = n < 8 ? 5 : n < 16 ? 6 : 7;
-      var rows = n < 8 ? 6 : n < 16 ? 7 : 8;
+      var rows = n < 8 ? 6 : n < 16 ? 7 : n < 40 ? 8 : 9;          // boards grow taller, never narrower
       var colors = Math.round(3.4 + ramp * 3.8);
       var walls = 0.06 + ramp * 0.08;
       var fill = 0.86 + ramp * 0.14;
@@ -47,13 +49,15 @@
       var peak = 4;
       var mystery = n >= 6 ? 0.12 + ramp * 0.25 : 0;
       var sleepy = n >= 11 ? Math.round(1 + ramp * 4) : 0;
-      p = { cols: cols, rows: rows, colors: colors, fill: fill, disp: disp, peak: peak, walls: walls, mystery: mystery, sleepy: sleepy };
+      var ice = n >= ICE_FROM ? (n < ICE_FROM + 5 ? 0.06 : 0.08 + ramp * 0.12) : 0;
+      p = { cols: cols, rows: rows, colors: colors, fill: fill, disp: disp, peak: peak, walls: walls, mystery: mystery, sleepy: sleepy, ice: ice };
       if (type === 'hard') { p.colors = Math.min(8, p.colors + 1); p.fill = Math.min(1, p.fill + 0.06); p.disp += 3; p.peak = 5; p.mystery += 0.08; }
-      if (type === 'super') { p.colors = Math.min(8, p.colors + 1); p.fill = 1; p.disp += 6; p.peak = 5; p.mystery += 0.12; p.sleepy += 1; p.cols = 7; p.rows = 8; }
+      if (type === 'super') { p.colors = Math.min(8, p.colors + 1); p.fill = 1; p.disp += 6; p.peak = 5; p.mystery += 0.12; p.sleepy += 1; p.cols = 7; p.rows = n >= 60 ? 10 : 9; }
       var free = p.cols * p.rows - Math.round(p.cols * p.rows * p.walls);
       p.buses = Math.max(4, Math.floor(free * p.fill / CAP));
     }
-    p.type = type; p.bench = 5; p.n = n;
+    p.type = type; p.bench = (type === 'super' && n >= 60) ? 4 : 5; p.n = n;
+    if (p.peak > p.bench) p.peak = p.bench;
     var cells = p.cols * p.rows;
     var maxB = Math.floor((cells * (1 - p.walls) - 1) / CAP);
     if (p.buses > maxB) p.buses = maxB;
@@ -61,6 +65,11 @@
   }
 
   function idx(c, r, cols) { return r * cols + c; }
+  function neighbours(i, cols, rows) {
+    var c = i % cols, r = (i / cols) | 0, out = [];
+    if (c > 0) out.push(i - 1); if (c < cols - 1) out.push(i + 1); if (r > 0) out.push(i - cols); if (r < rows - 1) out.push(i + cols);
+    return out;
+  }
 
   function exitField(lv, occ) {
     var cols = lv.cols, rows = lv.rows, N = cols * rows;
@@ -228,7 +237,6 @@
       lv.bus = bus;
       lv.order = order;
       lv.peak = bestPeak;
-      // number of bench placements in the intended solution -> star "par"
       (function () {
         var bi2 = 0, f2 = 0, bArr = [], uses = 0;
         for (var z = 0; z < best.length; z++) {
@@ -252,6 +260,19 @@
       if (p.mystery) {
         for (var m = 0; m < N; m++) if (lv.cats[m] >= 0 && m >= p.cols && rnd() < p.mystery) lv.mystery[m] = 1;
       }
+      // ice: only on cats that (in the intended solution) have a neighbour leaving before them -> always solvable
+      lv.ice = new Uint8Array(N);
+      if (p.ice) {
+        var pos = new Int16Array(N).fill(-1);
+        for (var z2 = 0; z2 < order.length; z2++) pos[order[z2]] = z2;
+        for (var z3 = 1; z3 < order.length; z3++) {
+          var cell = order[z3];
+          if (lv.sleep[cell] || lv.mystery[cell]) continue;
+          var nb3 = neighbours(cell, p.cols, p.rows), early = false;
+          for (var q3 = 0; q3 < nb3.length; q3++) if (pos[nb3[q3]] >= 0 && pos[nb3[q3]] < z3) { early = true; break; }
+          if (early && rnd() < p.ice) lv.ice[cell] = 1;
+        }
+      }
       lv.attempt = attempt;
       return lv;
     }
@@ -259,10 +280,12 @@
   }
 
   function newState(lv) {
+    var N = lv.cols * lv.rows;
     var st = {
       cats: Array.prototype.slice.call(lv.cats),
       sleep: Array.prototype.slice.call(lv.sleep),
       hidden: Array.prototype.slice.call(lv.mystery),
+      ice: lv.ice ? Array.prototype.slice.call(lv.ice) : new Array(N).fill(0),
       bench: [], benchSize: lv.bench, parked: [],
       bi: 0, fill: 0, moves: 0, boarded: 0,
       over: false, won: false, lost: false
@@ -271,10 +294,11 @@
     revealCheck(lv, st, []);
     return st;
   }
+  function fixState(lv, st) { if (!st.ice) st.ice = new Array(lv.cols * lv.rows).fill(0); if (!st.parked) st.parked = []; return st; }
 
   function cloneState(st) {
     return {
-      cats: st.cats.slice(), sleep: st.sleep.slice(), hidden: st.hidden.slice(), bench: [], benchSize: st.benchSize,
+      cats: st.cats.slice(), sleep: st.sleep.slice(), hidden: st.hidden.slice(), ice: st.ice.slice(), bench: [], benchSize: st.benchSize,
       parked: st.parked ? st.parked.slice() : [],
       benchArr: st.benchArr.slice(), bi: st.bi, fill: st.fill, moves: st.moves, boarded: st.boarded,
       over: st.over, won: st.won, lost: st.lost
@@ -296,11 +320,11 @@
 
   function tappable(lv, st) {
     var occ = occOf(lv, st), dist = exitField(lv, occ), out = [];
-    for (var i = 0; i < st.cats.length; i++) if (st.cats[i] >= 0 && !st.sleep[i] && canExit(lv, occ, dist, i)) out.push(i);
+    for (var i = 0; i < st.cats.length; i++) if (st.cats[i] >= 0 && !st.sleep[i] && !st.ice[i] && canExit(lv, occ, dist, i)) out.push(i);
     return out;
   }
   function canTap(lv, st, i) {
-    if (st.over || st.cats[i] < 0 || st.sleep[i]) return false;
+    if (st.over || st.cats[i] < 0 || st.sleep[i] || st.ice[i]) return false;
     var occ = occOf(lv, st), dist = exitField(lv, occ);
     return canExit(lv, occ, dist, i);
   }
@@ -343,28 +367,35 @@
       return;
     }
   }
+  function meltAround(lv, st, i, events) {
+    var nb = neighbours(i, lv.cols, lv.rows);
+    for (var k = 0; k < nb.length; k++) { var j = nb[k]; if (st.ice[j] && st.cats[j] >= 0) { st.ice[j] = 0; events.push({ t: 'melt', cell: j }); } }
+  }
 
   function tap(lv, st, i, force) {
     var events = [];
     if (st.over) return { ok: false, reason: 'over', events: events };
     if (st.cats[i] < 0) return { ok: false, reason: 'empty', events: events };
     if (st.sleep[i] && !force) return { ok: false, reason: 'sleep', events: events };
+    if (st.ice[i] && !force) return { ok: false, reason: 'ice', events: events };
     var occ = occOf(lv, st);
     var path = force ? [i] : exitPath(lv, occ, i);
     if (!path) return { ok: false, reason: 'blocked', events: events };
     var col = st.cats[i];
     var cc = curColor(lv, st);
     if (col === cc && st.fill < CAP) {
-      st.cats[i] = -1; st.sleep[i] = 0; st.hidden[i] = 0; st.moves++;
+      st.cats[i] = -1; st.sleep[i] = 0; st.hidden[i] = 0; st.ice[i] = 0; st.moves++;
       events.push({ t: 'move', cell: i, color: col, path: path, to: 'bus', bus: st.bi, seat: st.fill, lift: !!force });
+      meltAround(lv, st, i, events);
       tick(lv, st, events);
       settle(lv, st, events);
     } else {
       var slot = st.benchArr.indexOf(-1);
       if (slot < 0) return { ok: false, reason: 'benchfull', events: events };
-      st.cats[i] = -1; st.sleep[i] = 0; st.hidden[i] = 0; st.moves++;
+      st.cats[i] = -1; st.sleep[i] = 0; st.hidden[i] = 0; st.ice[i] = 0; st.moves++;
       st.benchArr[slot] = col;
       events.push({ t: 'move', cell: i, color: col, path: path, to: 'bench', slot: slot, lift: !!force });
+      meltAround(lv, st, i, events);
     }
     revealCheck(lv, st, events);
     evaluate(lv, st, events);
@@ -396,7 +427,6 @@
     return events;
   }
 
-  /** hint: best safe move (1-ply look-ahead: prefer boarding; otherwise a cat whose colour comes soonest) */
   function hint(lv, st) {
     var taps = tappable(lv, st), cc = curColor(lv, st);
     if (!taps.length) return -1;
@@ -410,7 +440,6 @@
         s += pos < 0 ? -50 : 40 - (pos - st.bi) * 6;
         s += st.benchArr.filter(function (x) { return x === c; }).length * 8;
       }
-      // prefer moves that free blocked cats (look at how many become tappable)
       var s2 = cloneState(st); tap(lv, s2, i);
       if (s2.lost) s -= 500;
       s += tappable(lv, s2).length * 0.5;
@@ -418,8 +447,6 @@
     }
     return best;
   }
-
-  /** reference bench usage of a strong player (hint policy). Used for the star rating; cached on lv. */
   function refBench(lv) {
     if (lv.ref !== undefined) return lv.ref;
     var st = newState(lv), bu = 0;
@@ -429,10 +456,10 @@
   }
 
   var api = {
-    CAP: CAP, NCOL: NCOL_PALETTE,
+    CAP: CAP, NCOL: NCOL_PALETTE, ICE_FROM: ICE_FROM,
     mulberry32: mulberry32, hashSeed: hashSeed,
     params: params, levelType: levelType, generate: generate,
-    newState: newState, cloneState: cloneState, tap: tap, tappable: tappable, canTap: canTap,
+    newState: newState, fixState: fixState, cloneState: cloneState, tap: tap, tappable: tappable, canTap: canTap,
     curColor: curColor, benchCount: benchCount, exitPath: exitPath, occOf: occOf,
     addBenchSlot: addBenchSlot, reviveExpress: reviveExpress, simulateOrder: simulateOrder, evaluate: evaluate, hint: hint, refBench: refBench
   };

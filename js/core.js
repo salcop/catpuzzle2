@@ -4,12 +4,12 @@
   var KEY = 'meowexpress.save.v1';
   var DEF = function () {
     return {
-      v: 2, level: 1, fish: 100, boosters: { seat: 1, lift: 1, undo: 1 },
+      v: 3, level: 1, fish: 100, boosters: { seat: 1, lift: 1, undo: 1 },
       decor: {}, settings: { music: 1, sfx: 1, vib: 1, lang: null },
       adFree: false, stats: { wins: 0, losses: 0, plays: 0, bestCombo: 0, bestStreak: 0 },
       daily: { last: '', idx: 0 }, story: {}, tut: {}, unlocked: {},
       ads: { lastInter: 0, winsSince: 0, fishDay: '', fishN: 0 },
-      stars: {}, streak: 0, fails: {}, chests: {},
+      stars: {}, streak: 0, fails: {}, chests: {}, tower: 0,
       missions: { day: '', p: { win: 0, combo: 0, star3: 0, booster: 0 }, c: [0, 0, 0, 0], all: 0 },
       inprog: null, created: Date.now()
     };
@@ -28,6 +28,7 @@
         }
         if (!(o.level >= 1)) o.level = 1;
         if (!(o.fish >= 0)) o.fish = 0;
+        if (!(o.tower >= 0)) o.tower = 0;
         Save.d = o;
       }
     } catch (e) { console.warn('save corrupt, reset', e); Save.d = DEF(); }
@@ -39,11 +40,9 @@
     var w = function () { try { localStorage.setItem(KEY, JSON.stringify(Save.d)); } catch (e) { console.warn('save failed', e); } };
     if (now) w(); else pend = setTimeout(function () { pend = null; w(); }, 250);
   };
-  /** total stars in a chapter (20 levels) */
   Save.chapterStars = function (ch) { var s = 0; for (var n = ch * 20 + 1; n <= ch * 20 + 20; n++) s += Save.d.stars[n] || 0; return s; };
   window.Save = Save;
 
-  // ===================================================== DAILY MISSIONS
   var Missions = {
     DEFS: [
       { key: 'win', goal: 5, text: 'mWin', reward: { f: 40 } },
@@ -69,8 +68,7 @@
   };
   window.Missions = Missions;
 
-  // ===================================================== AUDIO
-  var SFX_LIST = ['tap', 'board', 'bench', 'blocked', 'whistle', 'chug', 'arrive', 'combo_1', 'combo_2', 'combo_3', 'combo_4', 'combo_5',
+  var SFX_LIST = ['tap', 'jelly_1', 'jelly_2', 'jelly_3', 'melt', 'board', 'bench', 'blocked', 'whistle', 'chug', 'arrive', 'combo_1', 'combo_2', 'combo_3', 'combo_4', 'combo_5',
     'reveal', 'coin', 'click', 'build', 'booster', 'swoosh', 'lift', 'undo', 'seat', 'express', 'star', 'pop', 'heart',
     'star_1', 'star_2', 'star_3', 'fever', 'streak', 'chest', 'hint', 'mission', 'shake', 'levelstart',
     'meow_1', 'meow_2', 'meow_3', 'meow_4', 'meow_5', 'meow_6', 'meow_7', 'meow_8', 'meow_happy', 'meow_happy2', 'meow_chirp',
@@ -82,7 +80,7 @@
     if (!AC) return Promise.resolve();
     try { Audio.ctx = new AC(); } catch (e) { return Promise.resolve(); }
     var c = Audio.ctx;
-    var comp = c.createDynamicsCompressor();   // master glue: keeps overlapping SFX from clipping
+    var comp = c.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
     comp.connect(c.destination);
     Audio.musicGain = c.createGain(); Audio.musicGain.connect(comp);
@@ -142,6 +140,7 @@
     if (!name) { var k; do { k = U.randi(1, 8); } while (k === Audio.lastMeow); Audio.lastMeow = k; name = 'meow_' + k; }
     Audio.play(name, { rate: U.rand(0.95, 1.08), vol: vol === undefined ? 0.7 : vol, minGap: 0.11, pan: pan });
   };
+  Audio.jelly = function (rate, vol) { Audio.play('jelly_' + U.randi(1, 3), { rate: rate || U.rand(0.94, 1.08), vol: vol === undefined ? 0.8 : vol, minGap: 0.04 }); };
   Audio.music = function (name, force) {
     Audio.wantMusic = name;
     if (!Audio.ctx) return;
@@ -161,7 +160,6 @@
   Audio.resume = function () { Audio.paused = false; if (Audio.ctx && Audio.ctx.state === 'suspended') Audio.ctx.resume(); };
   window.Sound = Audio;
 
-  // ===================================================== NATIVE BRIDGE
   var cbId = 0, cbs = {};
   window.__nativeCallback = function (id, ok, data) {
     var f = cbs[id]; delete cbs[id];
@@ -226,7 +224,7 @@
     getPrice: function () { if (B && B.getRemoveAdsPrice) { var p = B.getRemoveAdsPrice(); if (p) Native.price = p; } return Native.price; },
     safeTop: function () { return B && B.getSafeTop ? (+B.getSafeTop() || 0) : 0; },
     safeBottom: function () { return B && B.getSafeBottom ? (+B.getSafeBottom() || 0) : 0; },
-    version: function () { return B && B.getVersion ? B.getVersion() : 'web-1.2.0'; },
+    version: function () { return B && B.getVersion ? B.getVersion() : 'web-1.3.0'; },
     mockAd: function (rewarded, done) {
       var el = document.createElement('div'); el.id = 'mockad';
       el.style.cssText = 'position:fixed;inset:0;background:rgba(30,20,40,.92);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 20px sans-serif;z-index:99;gap:16px';
